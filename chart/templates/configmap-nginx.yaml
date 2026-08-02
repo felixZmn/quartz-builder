@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "obsidian-quartz.fullname" . }}-nginx
+  labels:
+    {{- include "obsidian-quartz.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+data:
+  default.conf: |
+    {{- if .Values.nginxConfig }}
+    {{- .Values.nginxConfig | nindent 4 }}
+    {{- else }}
+    server {
+        listen 8080;
+        server_name _;
+        # Full PVC is mounted at /site; builder publishes to /site/current.
+        # Avoid Kubernetes subPath mounts — they can serve a stale directory inode.
+        root /site/current;
+        index index.html;
+
+        # Quartz emits extensionless links (and SPA client routes)
+        location / {
+            try_files $uri $uri.html $uri/index.html /index.html;
+        }
+
+        error_page 404 /404.html;
+
+        gzip on;
+        gzip_types text/plain text/css application/javascript application/json image/svg+xml font/woff2;
+
+        # Self-hosted fonts from Quartz build (static/fonts/)
+        location /static/fonts/ {
+            types {
+                font/woff2 woff2;
+                font/woff woff;
+                application/octet-stream ttf otf;
+            }
+            add_header Cache-Control "public, max-age=31536000, immutable";
+            try_files $uri =404;
+        }
+
+        # Hashed CSS/JS can be cached forever
+        location ~* "-[0-9a-f]{8}\.(css|js)$" {
+            add_header Cache-Control "public, max-age=31536000, immutable";
+            try_files $uri =404;
+        }
+
+        location = /healthz {
+            access_log off;
+            default_type text/plain;
+            return 200 'ok';
+        }
+    }
+    {{- end }}

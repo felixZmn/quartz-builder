@@ -1,0 +1,169 @@
+# Default values for obsidian-quartz.
+# Mega folder URLs include a decryption key in the #fragment — prefer a Secret.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# --- Images ------------------------------------------------------------------
+# Build: see README (ghcr.io/<owner>/docker/quartz-builder)
+image:
+  builder:
+    repository: ghcr.io/felixzmn/docker/quartz-builder
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  nginx:
+    repository: nginx
+    tag: "1.31-alpine"
+    pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# --- Mega --------------------------------------------------------------------
+# Public (or link-access) folder URL, e.g.:
+#   https://mega.nz/folder/XXXX#YYYY
+# Set folderUrl OR point existingSecret at a Secret with key folderUrl.
+mega:
+  folderUrl: ""
+  existingSecret: ""
+  secretKey: folderUrl
+
+# --- Quartz ------------------------------------------------------------------
+quartz:
+  # Used when configOverride is empty (templated into the Obsidian default).
+  pageTitle: Digital Garden
+  pageTitleSuffix: ""
+  baseUrl: notes.example.com
+  locale: en-US
+  enableSPA: true
+  enablePopovers: true
+  ignorePatterns:
+    - private
+    - templates
+    - .obsidian
+  # Full quartz.config.yaml body. When set, replaces the chart default entirely.
+  configOverride: ""
+
+# --- Schedule / jobs ---------------------------------------------------------
+# Cron expression for vault sync + rebuild.
+schedule: "0 */6 * * *"
+
+cronjob:
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 300
+  # Extra env for the builder (optional).
+  extraEnv: []
+  # Skip plugin install on every run if image already has plugins and config is stable.
+  skipPluginInstall: false
+
+initialBuild:
+  # Helm hook Job on install/upgrade so the site is not empty until the first cron tick.
+  enabled: true
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+
+# --- Persistence -------------------------------------------------------------
+# ReadWriteOnce + pod affinity keeps nginx and builder on the same node.
+# Use ReadWriteMany (and disable affinity) only if you must schedule across nodes.
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+  # Existing claim name; if set, chart will not create a PVC.
+  existingClaim: ""
+
+affinity:
+  # Prefer co-locating builder jobs with the nginx pod (required for typical RWO).
+  colocateBuilderWithServer: true
+
+# --- Server ------------------------------------------------------------------
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  # Must match HTTPRoute backendRefs.port (same pattern as other apps on this Gateway).
+  port: 8080
+
+resources:
+  nginx:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  builder:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+
+podSecurityContext:
+  fsGroup: 101
+
+nginx:
+  securityContext:
+    runAsUser: 101
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+
+# Custom nginx server block. Leave empty to use the chart default (Quartz try_files + caching).
+nginxConfig: ""
+
+# --- Networking: Gateway API (primary) ---------------------------------------
+# Chart does not create a Gateway; reference an existing one via parentRefs.
+#
+# Cross-namespace: if the Gateway lives in another namespace (e.g. envoy), its
+# listener must allow routes from this release namespace, e.g.:
+#   allowedRoutes:
+#     namespaces:
+#       from: All
+# Verify attachment with:
+#   kubectl describe httproute -n <ns> <release>
+# Accepted=True means the Gateway picked up the route.
+gateway:
+  enabled: true
+  # Example (matches working routes on this cluster):
+  # parentRefs:
+  #   - name: public
+  #     namespace: envoy
+  #     sectionName: https
+  parentRefs: []
+  hostnames:
+    - notes.example.com
+  # Optional full rules override (advanced). When empty, routes "/" to the Service.
+  rules: []
+  annotations: {}
+  labels: {}
+
+# --- Networking: Ingress (legacy) --------------------------------------------
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: notes.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+    # - secretName: notes-tls
+    #   hosts:
+    #     - notes.example.com
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+commonLabels: {}
+
+nodeSelector: {}
+tolerations: []

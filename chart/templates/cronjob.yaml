@@ -1,0 +1,72 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "obsidian-quartz.fullname" . }}-sync
+  labels:
+    {{- include "obsidian-quartz.labels" . | nindent 4 }}
+    app.kubernetes.io/component: builder
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.cronjob.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.cronjob.failedJobsHistoryLimit }}
+  {{- with .Values.cronjob.startingDeadlineSeconds }}
+  startingDeadlineSeconds: {{ . }}
+  {{- end }}
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "obsidian-quartz.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: builder
+          annotations:
+            checksum/quartz-config: {{ include (print $.Template.BasePath "/configmap-quartz.yaml") . | sha256sum }}
+        spec:
+          serviceAccountName: {{ include "obsidian-quartz.serviceAccountName" . }}
+          restartPolicy: OnFailure
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          {{- include "obsidian-quartz.builderAffinityRequired" . | nindent 10 }}
+          containers:
+            - name: builder
+              image: {{ include "obsidian-quartz.builderImage" . }}
+              imagePullPolicy: {{ .Values.image.builder.pullPolicy }}
+              env:
+                {{- include "obsidian-quartz.builderEnv" . | nindent 16 }}
+              volumeMounts:
+                - name: site
+                  mountPath: /site
+                - name: quartz-config
+                  mountPath: /config
+                  readOnly: true
+                - name: workdir
+                  mountPath: /workdir
+              resources:
+                {{- toYaml .Values.resources.builder | nindent 16 }}
+          volumes:
+            - name: site
+              {{- if .Values.persistence.enabled }}
+              persistentVolumeClaim:
+                claimName: {{ include "obsidian-quartz.pvcName" . }}
+              {{- else }}
+              emptyDir: {}
+              {{- end }}
+            - name: quartz-config
+              configMap:
+                name: {{ include "obsidian-quartz.fullname" . }}-quartz
+            - name: workdir
+              emptyDir: {}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}

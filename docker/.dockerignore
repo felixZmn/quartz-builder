@@ -1,0 +1,3 @@
+# Build context is ./docker (`docker build ./docker`).
+.git
+*.md
