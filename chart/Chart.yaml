@@ -2,8 +2,8 @@ apiVersion: v2
 name: obsidian-quartz
 description: Publish an Obsidian vault from Mega via Quartz v5, served by nginx
 type: application
-version: 0.1.0
-appVersion: "5"
+version: 0.2.0
+appVersion: "5.5"
 keywords:
   - quartz
   - obsidian

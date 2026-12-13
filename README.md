@@ -22,7 +22,7 @@ Fonts: `fontOrigin: googleFonts` + `cdnCaching: false` downloads Google Fonts at
 From the repo root. Adjust `VERSION` / `OWNER` as needed.
 
 ```bash
-VERSION=0.1.0
+VERSION=0.2.0
 OWNER=felixzmn
 
 # Login once (PAT with write:packages)
@@ -40,7 +40,7 @@ docker push "${IMAGE}:${VERSION}"
 docker push "${IMAGE}:latest"
 
 # --- Helm chart (OCI under /helm) --------------------------------------------
-helm package ./chart --version "${VERSION}" --app-version "5"
+helm package ./chart --version "${VERSION}" --app-version "5.5"
 helm push "obsidian-quartz-${VERSION}.tgz" "oci://ghcr.io/${OWNER}/helm"
 rm -f "obsidian-quartz-${VERSION}.tgz"
 ```
